@@ -8,6 +8,7 @@ use ratatui::widgets::{
     List, ListState, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
 };
 
+use crate::term::components::handle_scroll;
 use crate::term::style::{HIGHLIGHT, TIME};
 
 pub struct ListSelect {
@@ -43,16 +44,11 @@ impl ListSelect {
     }
 
     pub fn handle_event(&mut self, e: &Event) -> Option<usize> {
+        handle_scroll(&mut self.state, e);
         if let Event::Key(event) = e
             && event.is_press()
         {
             match event.code {
-                KeyCode::Down => {
-                    self.state.scroll_down_by(1);
-                }
-                KeyCode::Up => {
-                    self.state.scroll_up_by(1);
-                }
                 KeyCode::Enter => {
                     return Some(self.state.selected().unwrap());
                 }

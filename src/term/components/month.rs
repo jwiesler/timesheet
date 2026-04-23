@@ -14,6 +14,7 @@ use times::Date;
 use times::convert::Day;
 
 use crate::term::app::{Control, output_time_delta};
+use crate::term::components::handle_scroll;
 use crate::term::model::Model;
 use crate::term::style::{DATE, HIGHLIGHT, PROJECT, TIME};
 
@@ -226,6 +227,7 @@ impl Month {
     }
 
     pub fn handle_event(&mut self, e: &Event) -> Option<Control> {
+        handle_scroll(&mut self.state, e);
         let Event::Key(e) = e else {
             return None;
         };
@@ -233,12 +235,6 @@ impl Month {
             return None;
         }
         match e.code {
-            KeyCode::Down => {
-                self.state.scroll_down_by(1);
-            }
-            KeyCode::Up => {
-                self.state.scroll_up_by(1);
-            }
             KeyCode::Left => {
                 if let Some(selected) = self.state.selected() {
                     let (day, start) = self.day_index_from_index(selected).unwrap_or_default();
