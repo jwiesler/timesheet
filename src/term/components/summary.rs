@@ -1,8 +1,9 @@
 use ratatui::Frame;
 use ratatui::crossterm::event::{Event, KeyCode};
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Alignment, Constraint, Rect};
 use ratatui::prelude::{Line, Span};
-use ratatui::widgets::{Block, Clear, Widget};
+use ratatui::text::Text;
+use ratatui::widgets::{Block, Cell, Clear, Row, Table, Widget};
 use times::convert::AccumulatedTime;
 use times::{Date, Minutes};
 
@@ -51,21 +52,21 @@ impl Summary {
 
     pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
         let stats = [
-            ("Work time: ", Self::minutes_to_span(self.time.work_time())),
+            ("Work time", Self::minutes_to_span(self.time.work_time())),
             (
-                "Travel time: ",
+                "Travel time",
                 Self::minutes_to_span(self.time.travel_time()),
             ),
             (
-                "Billable time: ",
+                "Billable time",
                 Self::minutes_to_span(self.time.billable_time()),
             ),
             (
-                "Expected time: ",
+                "Expected time",
                 Self::minutes_to_span(self.expected_min_work),
             ),
             (
-                "Difference: ",
+                "Difference",
                 output_time_delta(self.time.billable_time(), self.expected_min_work),
             ),
         ];
@@ -79,13 +80,21 @@ impl Summary {
             .border_set(BORDERS)
             .border_style(BORDER);
         (&block).render(area, frame.buffer_mut());
+        let table = Table::new(
+            stats.into_iter().map(|(name, time)| {
+                Row::new([
+                    Cell::from(Text::from(name).alignment(Alignment::Right)),
+                    Cell::from("│"),
+                    Cell::from(time),
+                ])
+            }),
+            [
+                Constraint::Fill(1),
+                Constraint::Length(1),
+                Constraint::Fill(1),
+            ],
+        );
         let area = block.inner(area);
-        let areas = area.layout_vec(&Layout::vertical(
-            stats.clone().map(|_| Constraint::Length(1)),
-        ));
-        for ((heading, stat), area) in stats.into_iter().zip(areas) {
-            let line = Line::from(vec![Span::from(heading), stat]);
-            line.render(area, frame.buffer_mut());
-        }
+        table.render(area, frame.buffer_mut());
     }
 }

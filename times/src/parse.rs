@@ -80,7 +80,7 @@ impl FromStr for Topic {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        debug_assert!(s.trim() == s);
+        debug_assert_eq!(s.trim(), s);
 
         if s.is_empty() {
             Ok(Topic::Break)
@@ -102,7 +102,7 @@ impl FromStr for Entry {
     type Err = EntryError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        debug_assert!(s.trim() == s);
+        debug_assert_eq!(s.trim(), s);
         if s.is_empty() {
             Err(EntryError::MissingTime)
         } else {

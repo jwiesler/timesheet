@@ -49,7 +49,7 @@ impl Add {
                     .iter()
                     .map(|(text, key, _)| ((*text).into(), Some(KeyCode::Char(*key))))
                     .collect(),
-                0,
+                Some(0),
             ))),
         }
     }

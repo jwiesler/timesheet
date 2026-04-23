@@ -5,6 +5,7 @@ use ratatui::widgets::ListState;
 pub mod add;
 pub mod alert;
 pub mod command;
+mod input;
 pub mod month;
 pub mod months;
 pub mod select;

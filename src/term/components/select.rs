@@ -18,7 +18,10 @@ pub struct ListSelect {
 }
 
 impl ListSelect {
-    pub fn new(options: Vec<(Cow<'static, str>, Option<KeyCode>)>, selected: usize) -> ListSelect {
+    pub fn new(
+        options: Vec<(Cow<'static, str>, Option<KeyCode>)>,
+        selected: Option<usize>,
+    ) -> ListSelect {
         let codes = options.iter().filter_map(|(_, key)| *key).collect();
         let list = List::new(options.into_iter().map(|(text, key)| {
             Line::from(vec![
@@ -31,7 +34,7 @@ impl ListSelect {
             ])
         }))
         .highlight_style(HIGHLIGHT);
-        let state = ListState::default().with_selected(Some(selected));
+        let state = ListState::default().with_selected(selected);
         ListSelect { state, codes, list }
     }
 
@@ -60,6 +63,10 @@ impl ListSelect {
             }
         }
         None
+    }
+
+    pub fn current(&self) -> Option<usize> {
+        self.state.selected()
     }
 
     pub fn height(&self) -> u16 {
