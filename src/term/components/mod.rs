@@ -6,6 +6,7 @@ pub mod add;
 pub mod alert;
 pub mod command;
 mod input;
+pub mod load_error;
 pub mod month;
 pub mod months;
 pub mod select;

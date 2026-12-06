@@ -18,6 +18,7 @@ use crate::append_to_file;
 use crate::term::components::add::Add;
 use crate::term::components::alert::Alert;
 use crate::term::components::command::Command;
+use crate::term::components::load_error::LoadError;
 use crate::term::components::month::Month;
 use crate::term::components::months::Months;
 use crate::term::components::summary::Summary;
@@ -42,19 +43,71 @@ pub(crate) enum Control {
     Month(Date, Rc<PathBuf>),
     Summary { month: Date },
     Edit,
+    Reload,
     Alert(String),
+}
+
+/// The main view: either a successfully loaded month or the error that occurred loading it.
+pub enum View {
+    Month(Month),
+    Error(LoadError),
+}
+
+impl View {
+    pub fn load(date: Date, path: Rc<PathBuf>) -> Self {
+        match Model::load(date, path.clone()) {
+            Ok(model) => View::Month(Month::new(model)),
+            Err(err) => View::Error(LoadError::new(date, path, &err)),
+        }
+    }
+
+    /// Reloads the current file, keeping the UI state of the month if possible.
+    fn reload(&mut self) {
+        let (date, path) = (self.date(), self.path().clone());
+        match Model::load(date, path.clone()) {
+            Ok(model) => {
+                if let View::Month(month) = self {
+                    month.reload(model);
+                } else {
+                    *self = View::Month(Month::new(model));
+                }
+            }
+            Err(err) => *self = View::Error(LoadError::new(date, path, &err)),
+        }
+    }
+
+    fn date(&self) -> Date {
+        match self {
+            View::Month(month) => month.date(),
+            View::Error(error) => error.date(),
+        }
+    }
+
+    fn path(&self) -> &Rc<PathBuf> {
+        match self {
+            View::Month(month) => month.path(),
+            View::Error(error) => error.path(),
+        }
+    }
+
+    fn line(&self) -> u32 {
+        match self {
+            View::Month(month) => month.line(),
+            View::Error(error) => error.line(),
+        }
+    }
 }
 
 pub struct App {
     focus: Focus,
     command: Command,
     data: Data,
-    month: Month,
+    view: View,
     today: Date,
 }
 
 impl App {
-    pub fn new(data: Data, today: Date, month: Month) -> Self {
+    pub fn new(data: Data, today: Date, view: View) -> Self {
         let mut command = Command::new();
         command.set_completions(&[
             "month",
@@ -70,9 +123,10 @@ impl App {
             "add empty",
             "add ill",
             "add timeoff",
+            "reload",
         ]);
         Self {
-            month,
+            view,
             data,
             focus: Focus::View,
             command,
@@ -94,7 +148,7 @@ impl App {
             .months
             .iter()
             .enumerate()
-            .find(|(_, (date, _))| date == &self.month.date())
+            .find(|(_, (date, _))| date == &self.view.date())
             .unwrap()
             .0
     }
@@ -110,19 +164,20 @@ impl App {
                 None => {}
                 Some(Control::Quit) => break,
                 Some(Control::Month(date, path)) => {
-                    let model = Model::load(date, path)?;
-                    self.month = Month::new(model);
+                    self.view = View::load(date, path);
                 }
                 Some(Control::Edit) => {
-                    run_editor(terminal, self.month.path(), self.month.line())?;
-                    let model = Model::load(self.month.date(), self.month.path().clone())?;
-                    self.month.reload(model);
+                    run_editor(terminal, self.view.path(), self.view.line())?;
+                    self.view.reload();
+                }
+                Some(Control::Reload) => {
+                    self.view.reload();
                 }
                 Some(Control::Alert(message)) => {
                     self.focus = Focus::Alert(Alert::from(message));
                 }
                 Some(Control::Summary { month }) => {
-                    let (time, expected_min_work) = self
+                    let summary = self
                         .data
                         .months
                         .iter()
@@ -136,8 +191,13 @@ impl App {
                                     acc.1 + month.month().expected_min_work,
                                 ))
                             },
-                        )?;
-                    self.focus = Focus::Summary(Summary::new(month, time, expected_min_work));
+                        );
+                    self.focus = match summary {
+                        Ok((time, expected_min_work)) => {
+                            Focus::Summary(Summary::new(month, time, expected_min_work))
+                        }
+                        Err(err) => Focus::Alert(Alert::from(format!("{err:#}"))),
+                    };
                 }
             }
         }
@@ -162,14 +222,19 @@ impl App {
             .border_set(BORDERS)
             .padding(Padding::horizontal(1));
 
-        let title = self
-            .month
-            .render(block.inner(view_area), frame.buffer_mut());
+        let inner = block.inner(view_area);
+        let title = match &mut self.view {
+            View::Month(month) => month.render(inner, frame.buffer_mut()),
+            View::Error(error) => error.render(inner, frame.buffer_mut()),
+        };
         block.title_top(title).render(view_area, frame.buffer_mut());
 
         let controls = match &mut self.focus {
             Focus::Input => &[("Confirm", KeyCode::Enter), ("Cancel", KeyCode::Esc)],
-            Focus::View => Month::controls(),
+            Focus::View => match self.view {
+                View::Month(_) => Month::controls(),
+                View::Error(_) => LoadError::controls(),
+            },
             Focus::Alert(alert) => {
                 alert.draw(view_area, frame.buffer_mut());
                 Alert::controls()
@@ -259,13 +324,16 @@ impl App {
                         KeyCode::Char('s') => {
                             self.focus = Focus::View;
                             return Some(Control::Summary {
-                                month: self.month.date(),
+                                month: self.view.date(),
                             });
                         }
                         _ => {}
                     }
                 }
-                return self.month.handle_event(event);
+                return match &mut self.view {
+                    View::Month(month) => month.handle_event(event),
+                    View::Error(error) => error.handle_event(event),
+                };
             }
             Focus::Alert(alert) => match alert.handle_event(event)? {
                 alert::Control::Exit => {
@@ -364,30 +432,36 @@ impl App {
                 self.execute_template(template, args)?;
                 Ok(None)
             }
-            _ => self
-                .month
-                .command(command, args)
-                .map(|()| None)
-                .map_err(|_| format!("Unknown command: {command}").into()),
+            "reload" | "r" => Ok(Some(Control::Reload)),
+            _ => match &mut self.view {
+                View::Month(month) => month.command(command, args).map(|()| None).ok(),
+                View::Error(_) => None,
+            }
+            .ok_or_else(|| format!("Unknown command: {command}").into()),
         }
     }
 
     fn execute_template(&mut self, template: Template, args: &[&str]) -> Result<(), Error> {
-        let date = self
-            .month
+        let View::Month(month) = &self.view else {
+            return Err("Fix the errors in the timesheet before adding entries"
+                .to_owned()
+                .into());
+        };
+        let date = month
             .days()
             .last()
             .and_then(|d| d.date.value.following_day_in_month())
-            .unwrap_or(self.month.date())
+            .unwrap_or(month.date())
             .next_weekday_in_month()
             .expect("last day in the month");
         let rendered = template
             .execute(date, args)
             .map_err(|e| format!("Failed to run template {template:?}: {e}"))?;
-        append_to_file(self.month.path(), &rendered).map_err(anyhow::Error::from)?;
-        let model = Model::load(self.month.date(), self.month.path().clone())?;
-        self.month.reload(model);
-        self.month.select_last();
+        append_to_file(month.path(), &rendered).map_err(anyhow::Error::from)?;
+        self.view.reload();
+        if let View::Month(month) = &mut self.view {
+            month.select_last();
+        }
         Ok(())
     }
 }
