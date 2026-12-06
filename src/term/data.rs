@@ -8,6 +8,7 @@ use times::parse::from_stem;
 
 pub struct Data {
     pub months: Vec<(Date, Rc<PathBuf>)>,
+    pub dir: PathBuf,
 }
 
 impl Data {
@@ -36,6 +37,9 @@ impl Data {
             months.push((date, path.into()));
         }
         months.sort_unstable_by_key(|(date, _)| *date);
-        Ok(Self { months })
+        Ok(Self {
+            months,
+            dir: path.into(),
+        })
     }
 }

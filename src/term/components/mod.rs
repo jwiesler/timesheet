@@ -9,6 +9,7 @@ mod input;
 pub mod load_error;
 pub mod month;
 pub mod months;
+pub mod new;
 pub mod select;
 pub mod summary;
 

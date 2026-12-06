@@ -146,7 +146,7 @@ impl Date {
             .iter_days()
             .take_while(|d| d.month() == self.0.month())
             .map(Date)
-            .filter(|d| d.is_weekday())
+            .filter(Date::is_weekday)
             .nth(1)
     }
 

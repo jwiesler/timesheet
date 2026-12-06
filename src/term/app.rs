@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use anyhow::Context;
 use chrono::NaiveDate;
+use fs_err::OpenOptions;
 use ratatui::Frame;
 use ratatui::crossterm::event;
 use ratatui::crossterm::event::{Event, KeyCode, KeyModifiers};
@@ -12,6 +13,7 @@ use ratatui::prelude::{Color, Line, Span, Style, Widget};
 use ratatui::widgets::{Block, Padding};
 use times::convert::AccumulatedTime;
 use times::generate::Template;
+use times::parse::from_stem;
 use times::{Date, Minutes};
 
 use crate::append_to_file;
@@ -21,8 +23,9 @@ use crate::term::components::command::Command;
 use crate::term::components::load_error::LoadError;
 use crate::term::components::month::Month;
 use crate::term::components::months::Months;
+use crate::term::components::new::New;
 use crate::term::components::summary::Summary;
-use crate::term::components::{add, alert, command, months, summary};
+use crate::term::components::{add, alert, command, months, new, summary};
 use crate::term::data::Data;
 use crate::term::editor::run_editor;
 use crate::term::model::Model;
@@ -33,6 +36,7 @@ enum Focus {
     View,
     Alert(Alert),
     Add(Add),
+    New(New),
     Months(Months),
     Summary(Summary),
 }
@@ -55,7 +59,7 @@ pub enum View {
 
 impl View {
     pub fn load(date: Date, path: Rc<PathBuf>) -> Self {
-        match Model::load(date, path.clone()) {
+        match Model::load(date, &path) {
             Ok(model) => View::Month(Month::new(model)),
             Err(err) => View::Error(LoadError::new(date, path, &err)),
         }
@@ -64,7 +68,7 @@ impl View {
     /// Reloads the current file, keeping the UI state of the month if possible.
     fn reload(&mut self) {
         let (date, path) = (self.date(), self.path().clone());
-        match Model::load(date, path.clone()) {
+        match Model::load(date, &path) {
             Ok(model) => {
                 if let View::Month(month) = self {
                     month.reload(model);
@@ -185,7 +189,7 @@ impl App {
                         .try_fold(
                             (AccumulatedTime::default(), Minutes::default()),
                             |acc, (date, path)| {
-                                let month = Model::load(*date, path.clone())?;
+                                let month = Model::load(*date, path)?;
                                 Ok::<_, anyhow::Error>((
                                     acc.0 + month.month().times.clone(),
                                     acc.1 + month.month().expected_min_work,
@@ -251,6 +255,10 @@ impl App {
                 months.render(view_area, frame.buffer_mut());
                 Months::controls()
             }
+            Focus::New(new) => {
+                new.render(view_area, frame);
+                New::controls()
+            }
         };
         let base_controls: &[_] = if matches!(self.focus, Focus::View) {
             &[
@@ -278,6 +286,7 @@ impl App {
         Line::from(res).style(Style::default().fg(Color::Blue))
     }
 
+    #[allow(clippy::too_many_lines)]
     fn handle_event(&mut self, event: &Event) -> Option<Control> {
         if let Event::Key(event) = event
             && event.is_press()
@@ -318,11 +327,13 @@ impl App {
                                 self.data.months.len() - 1 - current,
                             ));
                         }
+                        KeyCode::Char('n') => {
+                            self.focus = Focus::New(New::default());
+                        }
                         KeyCode::Char('a') => {
                             self.focus = Focus::Add(Add::new());
                         }
                         KeyCode::Char('s') => {
-                            self.focus = Focus::View;
                             return Some(Control::Summary {
                                 month: self.view.date(),
                             });
@@ -371,6 +382,34 @@ impl App {
                         .months
                         .get(month)
                         .map(|(date, path)| Control::Month(*date, path.clone()));
+                }
+            },
+            Focus::New(new) => match new.handle_event(event)? {
+                new::Control::New { name } => {
+                    let Some(date) = from_stem(&name) else {
+                        return Some(Control::Alert(format!(
+                            "{name:?} is not a valid month, use the format YYYY-MM"
+                        )));
+                    };
+
+                    let mut path = self.data.dir.join(name);
+                    path.set_extension("tsh");
+                    OpenOptions::new()
+                        .create(true)
+                        .write(true)
+                        .open(&path)
+                        .unwrap();
+                    self.focus = Focus::View;
+                    let path = Rc::new(path);
+                    let value = (date, path.clone());
+                    if !self.data.months.contains(&value) {
+                        self.data.months.push(value);
+                        self.data.months.sort_unstable_by_key(|(date, _)| *date);
+                    }
+                    return Some(Control::Month(date, path));
+                }
+                new::Control::Hide => {
+                    self.focus = Focus::View;
                 }
             },
         }
@@ -450,8 +489,7 @@ impl App {
         let date = month
             .days()
             .last()
-            .map(|d| d.date.value)
-            .unwrap_or(month.date())
+            .map_or(month.date(), |d| d.date.value)
             .following_weekday_in_month();
         if let Some(date) = date {
             let rendered = template
@@ -464,7 +502,7 @@ impl App {
             }
             Ok(())
         } else {
-            Err("No more working days in this month".into())
+            Err(Error("No more working days in this month".into()))
         }
     }
 }

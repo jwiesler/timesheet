@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, MouseEventKind};
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Rect};
 use ratatui::prelude::{Line, Span, Widget};
 use ratatui::style::{Color, Style};
 use ratatui::text::Text;
@@ -12,9 +12,8 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph, Wrap};
 use times::Date;
 
 use crate::term::app::Control;
-use crate::term::components::alert::h_center;
 use crate::term::model;
-use crate::term::style::{BORDER, BORDERS, HIGHLIGHT};
+use crate::term::style::{BORDER, BORDERS};
 
 /// Error dialog shown in place of a month whose timesheet failed to load.
 pub struct LoadError {

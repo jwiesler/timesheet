@@ -66,7 +66,7 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn load(date: Date, path: Rc<PathBuf>) -> Result<Model, Error> {
+    pub fn load(date: Date, path: &Rc<PathBuf>) -> Result<Model, Error> {
         let file = File::open(path.as_path()).map_err(|source| Error::Open {
             path: path.to_path_buf(),
             source,

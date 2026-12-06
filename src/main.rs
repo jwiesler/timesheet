@@ -132,8 +132,7 @@ fn run(cli: &Command, path: &Path) -> Result<(), Error> {
             let date = month
                 .days
                 .last()
-                .map(|d| d.date.value)
-                .unwrap_or(date)
+                .map_or(date, |d| d.date.value)
                 .following_weekday_in_month()
                 .expect("no more working days in this month");
             let template_args = template_args.iter().map(String::as_str).collect::<Vec<_>>();
