@@ -450,19 +450,22 @@ impl App {
         let date = month
             .days()
             .last()
-            .and_then(|d| d.date.value.following_day_in_month())
+            .map(|d| d.date.value)
             .unwrap_or(month.date())
-            .next_weekday_in_month()
-            .expect("last day in the month");
-        let rendered = template
-            .execute(date, args)
-            .map_err(|e| format!("Failed to run template {template:?}: {e}"))?;
-        append_to_file(month.path(), &rendered).map_err(anyhow::Error::from)?;
-        self.view.reload();
-        if let View::Month(month) = &mut self.view {
-            month.select_last();
+            .following_weekday_in_month();
+        if let Some(date) = date {
+            let rendered = template
+                .execute(date, args)
+                .map_err(|e| format!("Failed to run template {template:?}: {e}"))?;
+            append_to_file(month.path(), &rendered).map_err(anyhow::Error::from)?;
+            self.view.reload();
+            if let View::Month(month) = &mut self.view {
+                month.select_last();
+            }
+            Ok(())
+        } else {
+            Err("No more working days in this month".into())
         }
-        Ok(())
     }
 }
 

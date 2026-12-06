@@ -141,11 +141,12 @@ impl Date {
         !matches!(self.0.weekday(), Weekday::Sat | Weekday::Sun)
     }
 
-    pub fn following_day_in_month(&self) -> Option<Self> {
+    pub fn following_weekday_in_month(&self) -> Option<Self> {
         self.0
             .iter_days()
             .take_while(|d| d.month() == self.0.month())
             .map(Date)
+            .filter(|d| d.is_weekday())
             .nth(1)
     }
 

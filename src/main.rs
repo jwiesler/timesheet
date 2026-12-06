@@ -132,10 +132,10 @@ fn run(cli: &Command, path: &Path) -> Result<(), Error> {
             let date = month
                 .days
                 .last()
-                .and_then(|d| d.date.value.following_day_in_month())
+                .map(|d| d.date.value)
                 .unwrap_or(date)
-                .next_weekday_in_month()
-                .expect("last day in the month");
+                .following_weekday_in_month()
+                .expect("no more working days in this month");
             let template_args = template_args.iter().map(String::as_str).collect::<Vec<_>>();
             let rendered = template.execute(date, &template_args)?;
             println!("{}", indent(&rendered));
