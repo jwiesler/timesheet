@@ -56,7 +56,7 @@ impl LoadError {
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Edit", KeyCode::Char('e')), ("Reload", KeyCode::Char('r'))]
+        &[("edit", KeyCode::Char('e')), ("reload", KeyCode::Char('r'))]
     }
 
     pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Line<'static> {

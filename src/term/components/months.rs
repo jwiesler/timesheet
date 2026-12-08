@@ -98,6 +98,6 @@ impl Months {
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Confirm", KeyCode::Enter)]
+        &[("confirm", KeyCode::Enter)]
     }
 }

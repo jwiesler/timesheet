@@ -243,14 +243,14 @@ impl App {
             Focus::Dialog(dialog) => {
                 dialog.draw(view_area, frame);
                 controls.extend(dialog.controls());
-                controls.push(("Dismiss", KeyCode::Esc));
+                controls.push(("dismiss", KeyCode::Esc));
             }
         }
         if matches!(self.focus, Focus::View) {
             controls.extend([
-                ("Add", KeyCode::Char('a')),
-                ("Month", KeyCode::Char('m')),
-                ("Summary", KeyCode::Char('s')),
+                ("add", KeyCode::Char('a')),
+                ("month", KeyCode::Char('m')),
+                ("summary", KeyCode::Char('s')),
             ]);
         }
         let controls = Self::format_controls(controls.iter());
@@ -258,16 +258,18 @@ impl App {
     }
 
     fn format_controls<'a>(
-        controls: impl Iterator<Item = &'a (&'a str, KeyCode)>,
+        controls: impl Iterator<Item = &'a (&'static str, KeyCode)>,
     ) -> Line<'static> {
         let mut res = Vec::with_capacity(2 * controls.size_hint().0);
         for (i, (name, key)) in controls.into_iter().enumerate() {
             if i > 0 {
-                res.push(Span::from(" | "));
+                res.push(Span::from("  "));
             }
-            res.push(Span::from(format!("{name}: <{key}>")));
+            res.push(Span::from(format!("{key}")).style(Style::new().fg(Color::LightCyan).bold()));
+            res.push(Span::from(":"));
+            res.push(Span::from(*name));
         }
-        Line::from(res).style(Style::default().fg(Color::Blue))
+        Line::from(res)
     }
 
     #[allow(clippy::too_many_lines)]

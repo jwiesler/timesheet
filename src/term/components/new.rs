@@ -34,7 +34,7 @@ impl New {
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Confirm", KeyCode::Enter)]
+        &[("confirm", KeyCode::Enter)]
     }
 
     pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {

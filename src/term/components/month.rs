@@ -100,9 +100,9 @@ impl Month {
 
     pub(crate) fn controls() -> &'static [(&'static str, KeyCode)] {
         &[
-            ("Edit", KeyCode::Char('e')),
-            ("Collapse all", KeyCode::Char('C')),
-            ("Expand all", KeyCode::Char('E')),
+            ("edit", KeyCode::Char('e')),
+            ("collapse all", KeyCode::Char('C')),
+            ("expand all", KeyCode::Char('E')),
         ]
     }
 
