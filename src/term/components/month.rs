@@ -283,35 +283,4 @@ impl Month {
         }
         None
     }
-
-    pub fn command(&mut self, command: &str, _: &[&str]) -> Result<(), UnknownCommand> {
-        if let Ok(day) = command.parse::<u32>() {
-            let days = &self.model.month().days;
-            if days.is_empty() {
-                return Ok(());
-            }
-            let index = days
-                .iter()
-                .zip(&self.expanded)
-                .take_while(|(d, _)| d.date.value.day() < day)
-                .map(|(d, expanded)| len_of_entry(d, *expanded))
-                .sum::<usize>();
-            self.state.select(Some(index));
-            *self.state.offset_mut() = index;
-            return Ok(());
-        }
-        match command {
-            "collapse" | "c" => {
-                self.collapse_all();
-            }
-            "expand" | "e" => {
-                self.expand_all();
-            }
-            _ => return Err(UnknownCommand),
-        }
-        Ok(())
-    }
 }
-
-#[derive(Debug)]
-pub struct UnknownCommand;
