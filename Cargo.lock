@@ -1491,6 +1491,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "derive_more",
  "editor-command",
  "fs-err",
  "ratatui",

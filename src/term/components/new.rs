@@ -11,7 +11,6 @@ use crate::term::style::{BORDER, BORDERS};
 
 pub enum Control {
     New { name: String },
-    Hide,
 }
 
 #[derive(Default)]
@@ -21,13 +20,6 @@ pub struct New {
 
 impl New {
     pub fn handle_event(&mut self, event: &Event) -> Option<Control> {
-        if let Event::Key(key) = event
-            && event.is_key_press()
-            && let KeyCode::Esc = key.code
-        {
-            return Some(Control::Hide);
-        }
-
         if let Event::Key(key) = event
             && event.is_key_press()
             && key.code == KeyCode::Enter
@@ -42,7 +34,7 @@ impl New {
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Confirm", KeyCode::Enter), ("Cancel", KeyCode::Esc)]
+        &[("Confirm", KeyCode::Enter)]
     }
 
     pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {

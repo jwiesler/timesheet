@@ -53,7 +53,7 @@ pub fn run_term(path: &Path) -> anyhow::Result<()> {
             .iter()
             .find(|(_, p)| p.as_path() == path)
             .or(state.months.last())
-            .with_context(|| anyhow!("No timesheets were found under {dir:?}"))?
+            .with_context(|| anyhow!("No timesheets were found under {}", dir.display()))?
             .clone();
         View::load(date, path)
     };

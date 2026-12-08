@@ -1,5 +1,5 @@
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{Event, KeyCode};
+use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Alignment, Constraint, Flex, Layout, Rect};
 use ratatui::prelude::{Text, Widget};
 use ratatui::widgets::{Block, Clear};
@@ -10,10 +10,6 @@ pub struct Alert {
     text: String,
 }
 
-pub enum Control {
-    Exit,
-}
-
 impl From<String> for Alert {
     fn from(value: String) -> Self {
         Self { text: value }
@@ -22,18 +18,7 @@ impl From<String> for Alert {
 
 impl Alert {
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Dismiss", KeyCode::Enter)]
-    }
-
-    #[expect(clippy::unused_self)]
-    pub fn handle_event(&mut self, event: &Event) -> Option<Control> {
-        if let Event::Key(event) = event
-            && event.is_press()
-            && event.code == KeyCode::Enter
-        {
-            return Some(Control::Exit);
-        }
-        None
+        &[]
     }
 
     fn popup_area(area: Rect, percent_x: u16, percent_y: u16) -> Rect {

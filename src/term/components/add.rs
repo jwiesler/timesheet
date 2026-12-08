@@ -16,7 +16,6 @@ pub enum Control {
         template: Template,
         args: Vec<String>,
     },
-    Hide,
 }
 
 enum State {
@@ -55,13 +54,6 @@ impl Add {
     }
 
     pub fn handle_event(&mut self, event: &Event) -> Option<Control> {
-        if let Event::Key(key) = event
-            && event.is_key_press()
-            && let KeyCode::Esc = key.code
-        {
-            return Some(Control::Hide);
-        }
-
         match &mut self.state {
             State::Template(list) => {
                 if let Some(offset) = list.handle_event(event) {
@@ -106,7 +98,7 @@ impl Add {
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Confirm", KeyCode::Enter), ("Cancel", KeyCode::Esc)]
+        &[("Confirm", KeyCode::Enter)]
     }
 
     pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {

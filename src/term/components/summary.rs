@@ -1,5 +1,5 @@
 use ratatui::Frame;
-use ratatui::crossterm::event::{Event, KeyCode};
+use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Alignment, Constraint, Rect};
 use ratatui::prelude::{Line, Span};
 use ratatui::text::Text;
@@ -17,10 +17,6 @@ pub struct Summary {
     expected_min_work: Minutes,
 }
 
-pub enum Control {
-    Hide,
-}
-
 impl Summary {
     pub fn new(date: Date, time: AccumulatedTime, expected_min_work: Minutes) -> Summary {
         Self {
@@ -30,20 +26,8 @@ impl Summary {
         }
     }
 
-    #[expect(clippy::unused_self)]
-    pub fn handle_event(&mut self, event: &Event) -> Option<Control> {
-        if let Event::Key(key) = event
-            && event.is_key_press()
-            && let KeyCode::Esc = key.code
-        {
-            return Some(Control::Hide);
-        }
-
-        None
-    }
-
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Close", KeyCode::Esc)]
+        &[]
     }
 
     fn minutes_to_span(minutes: Minutes) -> Span<'static> {

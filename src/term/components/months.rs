@@ -18,7 +18,6 @@ pub struct Months {
 }
 
 pub enum Control {
-    Hide,
     Month(usize),
 }
 
@@ -70,12 +69,6 @@ impl Months {
     }
 
     pub fn handle_event(&mut self, e: &Event) -> Option<Control> {
-        if let Event::Key(key) = e
-            && e.is_key_press()
-            && let KeyCode::Esc = key.code
-        {
-            return Some(Control::Hide);
-        }
         if self.input.handle_event(e) {
             let mut current = self
                 .list
@@ -105,6 +98,6 @@ impl Months {
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {
-        &[("Confirm", KeyCode::Enter), ("Cancel", KeyCode::Esc)]
+        &[("Confirm", KeyCode::Enter)]
     }
 }

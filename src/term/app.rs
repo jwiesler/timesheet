@@ -4,11 +4,12 @@ use std::rc::Rc;
 
 use anyhow::Context;
 use chrono::NaiveDate;
+use derive_more::From;
 use fs_err::OpenOptions;
 use ratatui::Frame;
 use ratatui::crossterm::event;
 use ratatui::crossterm::event::{Event, KeyCode, KeyModifiers};
-use ratatui::layout::{Constraint, Layout};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::{Color, Line, Span, Style, Widget};
 use ratatui::widgets::{Block, Padding};
 use times::convert::AccumulatedTime;
@@ -25,7 +26,7 @@ use crate::term::components::month::Month;
 use crate::term::components::months::Months;
 use crate::term::components::new::New;
 use crate::term::components::summary::Summary;
-use crate::term::components::{add, alert, command, months, new, summary};
+use crate::term::components::{add, command, months, new};
 use crate::term::data::Data;
 use crate::term::editor::run_editor;
 use crate::term::model::Model;
@@ -34,11 +35,7 @@ use crate::term::style::{BORDERS, border};
 enum Focus {
     Input,
     View,
-    Alert(Alert),
-    Add(Add),
-    New(New),
-    Months(Months),
-    Summary(Summary),
+    Dialog(Dialog),
 }
 
 #[must_use]
@@ -98,6 +95,47 @@ impl View {
         match self {
             View::Month(month) => month.line(),
             View::Error(error) => error.line(),
+        }
+    }
+}
+
+#[derive(From)]
+enum Dialog {
+    Alert(Alert),
+    Add(Add),
+    New(New),
+    Months(Months),
+    Summary(Summary),
+}
+
+impl Dialog {
+    fn draw(&mut self, area: Rect, frame: &mut Frame<'_>) {
+        match self {
+            Dialog::Alert(alert) => {
+                alert.draw(area, frame.buffer_mut());
+            }
+            Dialog::Add(dialog) => {
+                dialog.render(area, frame);
+            }
+            Dialog::Summary(summary) => {
+                summary.render(area, frame);
+            }
+            Dialog::Months(months) => {
+                months.render(area, frame.buffer_mut());
+            }
+            Dialog::New(new) => {
+                new.render(area, frame);
+            }
+        }
+    }
+
+    fn controls(&self) -> &'static [(&'static str, KeyCode)] {
+        match self {
+            Dialog::Alert(_) => Alert::controls(),
+            Dialog::Add(_) => Add::controls(),
+            Dialog::New(_) => New::controls(),
+            Dialog::Months(_) => Months::controls(),
+            Dialog::Summary(_) => Summary::controls(),
         }
     }
 }
@@ -178,7 +216,7 @@ impl App {
                     self.view.reload();
                 }
                 Some(Control::Alert(message)) => {
-                    self.focus = Focus::Alert(Alert::from(message));
+                    self.focus = Focus::Dialog(Alert::from(message).into());
                 }
                 Some(Control::Summary { month }) => {
                     let summary = self
@@ -198,9 +236,9 @@ impl App {
                         );
                     self.focus = match summary {
                         Ok((time, expected_min_work)) => {
-                            Focus::Summary(Summary::new(month, time, expected_min_work))
+                            Focus::Dialog(Summary::new(month, time, expected_min_work).into())
                         }
-                        Err(err) => Focus::Alert(Alert::from(format!("{err:#}"))),
+                        Err(err) => Focus::Dialog(Alert::from(format!("{err:#}")).into()),
                     };
                 }
             }
@@ -233,43 +271,30 @@ impl App {
         };
         block.title_top(title).render(view_area, frame.buffer_mut());
 
-        let controls = match &mut self.focus {
+        let mut controls: Vec<(&'static str, KeyCode)> = Vec::new();
+        match &mut self.focus {
             Focus::Input => &[("Confirm", KeyCode::Enter), ("Cancel", KeyCode::Esc)],
-            Focus::View => match self.view {
-                View::Month(_) => Month::controls(),
-                View::Error(_) => LoadError::controls(),
-            },
-            Focus::Alert(alert) => {
-                alert.draw(view_area, frame.buffer_mut());
-                Alert::controls()
+            Focus::View => {
+                let c = match self.view {
+                    View::Month(_) => Month::controls(),
+                    View::Error(_) => LoadError::controls(),
+                };
+                controls.extend(c);
             }
-            Focus::Add(dialog) => {
-                dialog.render(view_area, frame);
-                Add::controls()
+            Focus::Dialog(dialog) => {
+                dialog.draw(view_area, frame);
+                controls.extend(dialog.controls());
+                controls.push(("Dismiss", KeyCode::Esc));
             }
-            Focus::Summary(summary) => {
-                summary.render(view_area, frame);
-                Summary::controls()
-            }
-            Focus::Months(months) => {
-                months.render(view_area, frame.buffer_mut());
-                Months::controls()
-            }
-            Focus::New(new) => {
-                new.render(view_area, frame);
-                New::controls()
-            }
-        };
-        let base_controls: &[_] = if matches!(self.focus, Focus::View) {
-            &[
+        }
+        if matches!(self.focus, Focus::View) {
+            controls.extend([
                 ("Add", KeyCode::Char('a')),
                 ("Month", KeyCode::Char('m')),
                 ("Summary", KeyCode::Char('s')),
-            ]
-        } else {
-            &[]
-        };
-        let controls = Self::format_controls(controls.iter().chain(base_controls));
+            ]);
+        }
+        let controls = Self::format_controls(controls.iter());
         controls.render(controls_area, frame.buffer_mut());
     }
 
@@ -322,16 +347,22 @@ impl App {
                         }
                         KeyCode::Char('m') => {
                             let current = self.current_month();
-                            self.focus = Focus::Months(Months::new(
-                                self.data.months.iter().rev().map(|(a, _)| *a),
-                                self.data.months.len() - 1 - current,
-                            ));
+                            self.focus = Focus::Dialog(
+                                Months::new(
+                                    self.data.months.iter().rev().map(|(a, _)| *a),
+                                    self.data.months.len() - 1 - current,
+                                )
+                                .into(),
+                            );
+                            return None;
                         }
                         KeyCode::Char('n') => {
-                            self.focus = Focus::New(New::default());
+                            self.focus = Focus::Dialog(New::default().into());
+                            return None;
                         }
                         KeyCode::Char('a') => {
-                            self.focus = Focus::Add(Add::new());
+                            self.focus = Focus::Dialog(Add::new().into());
+                            return None;
                         }
                         KeyCode::Char('s') => {
                             return Some(Control::Summary {
@@ -346,72 +377,69 @@ impl App {
                     View::Error(error) => error.handle_event(event),
                 };
             }
-            Focus::Alert(alert) => match alert.handle_event(event)? {
-                alert::Control::Exit => {
+            Focus::Dialog(dialog) => {
+                if let Event::Key(event) = event
+                    && event.is_press()
+                    && event.code == KeyCode::Esc
+                {
                     self.focus = Focus::View;
+                    return None;
                 }
-            },
-            Focus::Summary(summary) => match summary.handle_event(event)? {
-                summary::Control::Hide => {
-                    self.focus = Focus::View;
-                }
-            },
-            Focus::Add(dialog) => match dialog.handle_event(event)? {
-                add::Control::Add { template, args } => {
-                    self.focus = Focus::View;
-                    return self
-                        .execute_template(
-                            template,
-                            &args.iter().map(String::as_str).collect::<Vec<_>>(),
-                        )
-                        .map_or_else(|e| Some(Control::Alert(e.0)), |()| None);
-                }
-                add::Control::Hide => {
-                    self.focus = Focus::View;
-                }
-            },
-            Focus::Months(months) => match months.handle_event(event)? {
-                months::Control::Hide => {
-                    self.focus = Focus::View;
-                }
-                months::Control::Month(month) => {
-                    let month = self.data.months.len() - 1 - month;
-                    self.focus = Focus::View;
-                    return self
-                        .data
-                        .months
-                        .get(month)
-                        .map(|(date, path)| Control::Month(*date, path.clone()));
-                }
-            },
-            Focus::New(new) => match new.handle_event(event)? {
-                new::Control::New { name } => {
-                    let Some(date) = from_stem(&name) else {
-                        return Some(Control::Alert(format!(
-                            "{name:?} is not a valid month, use the format YYYY-MM"
-                        )));
-                    };
-
-                    let mut path = self.data.dir.join(name);
-                    path.set_extension("tsh");
-                    OpenOptions::new()
-                        .create(true)
-                        .write(true)
-                        .open(&path)
-                        .unwrap();
-                    self.focus = Focus::View;
-                    let path = Rc::new(path);
-                    let value = (date, path.clone());
-                    if !self.data.months.contains(&value) {
-                        self.data.months.push(value);
-                        self.data.months.sort_unstable_by_key(|(date, _)| *date);
+                match dialog {
+                    Dialog::Alert(_) | Dialog::Summary(_) => (),
+                    Dialog::Add(dialog) => {
+                        return match dialog.handle_event(event)? {
+                            add::Control::Add { template, args } => {
+                                self.focus = Focus::View;
+                                self.execute_template(
+                                    template,
+                                    &args.iter().map(String::as_str).collect::<Vec<_>>(),
+                                )
+                                .map_or_else(|e| Some(Control::Alert(e.0)), |()| None)
+                            }
+                        };
                     }
-                    return Some(Control::Month(date, path));
+                    Dialog::Months(months) => {
+                        return match months.handle_event(event)? {
+                            months::Control::Month(month) => {
+                                let month = self.data.months.len() - 1 - month;
+                                self.focus = Focus::View;
+                                self.data
+                                    .months
+                                    .get(month)
+                                    .map(|(date, path)| Control::Month(*date, path.clone()))
+                            }
+                        };
+                    }
+                    Dialog::New(new) => {
+                        return match new.handle_event(event)? {
+                            new::Control::New { name } => {
+                                let Some(date) = from_stem(&name) else {
+                                    return Some(Control::Alert(format!(
+                                        "{name:?} is not a valid month, use the format YYYY-MM"
+                                    )));
+                                };
+
+                                let mut path = self.data.dir.join(name);
+                                path.set_extension("tsh");
+                                OpenOptions::new()
+                                    .create(true)
+                                    .write(true)
+                                    .open(&path)
+                                    .unwrap();
+                                self.focus = Focus::View;
+                                let path = Rc::new(path);
+                                let value = (date, path.clone());
+                                if !self.data.months.contains(&value) {
+                                    self.data.months.push(value);
+                                    self.data.months.sort_unstable_by_key(|(date, _)| *date);
+                                }
+                                Some(Control::Month(date, path))
+                            }
+                        };
+                    }
                 }
-                new::Control::Hide => {
-                    self.focus = Focus::View;
-                }
-            },
+            }
         }
         None
     }
