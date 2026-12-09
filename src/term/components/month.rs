@@ -31,11 +31,13 @@ impl Month {
         let state =
             ListState::default().with_selected(model.month().days.is_empty().not().then_some(0));
         let days = model.month().days.len();
-        Self {
+        let mut r = Self {
             state,
             expanded: vec![DEFAULT_EXPANSION_STATE; days],
             model,
-        }
+        };
+        r.select_today();
+        r
     }
 
     pub(crate) fn reload(&mut self, model: Model) {
@@ -165,6 +167,24 @@ impl Month {
 
     pub fn select_last(&mut self) {
         self.state.select_last();
+    }
+
+    pub fn select_today(&mut self) {
+        if self.model.month().days.is_empty() {
+            return;
+        }
+        let today = Date::today();
+        if self.model.month().days[0].date.value.month() != today.month() {
+            return;
+        }
+        let day = self
+            .model
+            .month()
+            .days
+            .binary_search_by_key(&today, |d| d.date.value)
+            .unwrap_or_else(|e| e);
+        let index = self.start_of_day(day);
+        self.state.select(Some(index));
     }
 
     fn collapse_all(&mut self) {
