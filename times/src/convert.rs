@@ -19,6 +19,20 @@ pub enum Error {
     AcrossTravelTime(usize),
 }
 
+impl Error {
+    /// Line in the timesheet where the error occurred.
+    #[must_use]
+    pub fn line(&self) -> usize {
+        match self {
+            Error::NotTerminated(line)
+            | Error::TimeNotMultipleOfThree(line)
+            | Error::EndsBeforeItStarts(line)
+            | Error::OverlapWithPrevious(line)
+            | Error::AcrossTravelTime(line) => *line,
+        }
+    }
+}
+
 #[cfg_attr(test, derive(Default, Clone, Eq, PartialEq))]
 pub struct Identifier(String);
 
@@ -329,8 +343,8 @@ impl Add<AccumulatedTime> for AccumulatedTime {
 #[cfg(test)]
 mod test {
     use crate::convert::{
-        accumulated_time, billable_travel_time, validate_ordering, AccumulatedTime, Entry, Error,
-        Identifier, TravelTime,
+        AccumulatedTime, Entry, Error, Identifier, TravelTime, accumulated_time,
+        billable_travel_time, validate_ordering,
     };
     use crate::{Minutes, Positioned, Time};
 

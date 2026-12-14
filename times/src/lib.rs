@@ -16,8 +16,11 @@ pub type String = ecow::EcoString;
 pub mod convert;
 pub mod format;
 pub mod generate;
+pub mod load;
 pub mod parse;
 pub mod report;
+
+pub use load::load;
 
 const WORK_TIME_PER_WEEK: Minutes = Minutes(36);
 pub const WORK_TIME_PER_DAY: Minutes = Minutes((WORK_TIME_PER_WEEK.0 * 60) / 5);
@@ -44,6 +47,39 @@ impl Minutes {
     #[must_use]
     pub fn into_inner(self) -> usize {
         self.0
+    }
+
+    /// Signed difference between `self` and `expected`.
+    #[must_use]
+    pub fn delta(self, expected: Minutes) -> TimeDelta {
+        if self < expected {
+            TimeDelta::Deficit(expected - self)
+        } else {
+            TimeDelta::Surplus(self - expected)
+        }
+    }
+}
+
+/// Signed difference between two [`Minutes`], displayed as `+hh:mm` or `-hh:mm`.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum TimeDelta {
+    Surplus(Minutes),
+    Deficit(Minutes),
+}
+
+impl TimeDelta {
+    #[must_use]
+    pub fn is_deficit(self) -> bool {
+        matches!(self, TimeDelta::Deficit(_))
+    }
+}
+
+impl Display for TimeDelta {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TimeDelta::Surplus(m) => write!(f, "+{}", m.into_duration()),
+            TimeDelta::Deficit(m) => write!(f, "-{}", m.into_duration()),
+        }
     }
 }
 

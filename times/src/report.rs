@@ -25,25 +25,13 @@ impl Display for Output<'_> {
 }
 
 fn output_time_delta(f: &mut Formatter<'_>, lhs: Minutes, rhs: Minutes) -> Result {
-    if lhs < rhs {
-        let delta = rhs - lhs;
-        let duration = delta.into_duration();
-        write!(
-            f,
-            "{}-{duration}{}",
-            NEGATIVE.render(),
-            NEGATIVE.render_reset()
-        )
+    let delta = lhs.delta(rhs);
+    let style = if delta.is_deficit() {
+        NEGATIVE
     } else {
-        let delta = lhs - rhs;
-        let duration = delta.into_duration();
-        write!(
-            f,
-            "{}+{duration}{}",
-            POSITIVE.render(),
-            POSITIVE.render_reset()
-        )
-    }
+        POSITIVE
+    };
+    write!(f, "{}{delta}{}", style.render(), style.render_reset())
 }
 
 impl Format for &'_ Month {

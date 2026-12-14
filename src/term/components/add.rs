@@ -1,21 +1,15 @@
 use ratatui::Frame;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Widget};
 use times::generate::Template;
-use tui_input::Input;
-use tui_input::backend::crossterm::EventHandler;
 
-use crate::term::components::popup_rect;
+use crate::term::components::input::TextInput;
+use crate::term::components::popup;
 use crate::term::components::select::ListSelect;
-use crate::term::style::{BORDER, BORDERS};
 
-pub enum Control {
-    Add {
-        template: Template,
-        args: Vec<String>,
-    },
+pub struct TemplateInst {
+    pub template: Template,
+    pub args: Vec<String>,
 }
 
 enum State {
@@ -23,7 +17,7 @@ enum State {
     Parameters {
         template: Template,
         name: &'static str,
-        input: Input,
+        input: TextInput,
     },
 }
 
@@ -53,7 +47,7 @@ impl Add {
         }
     }
 
-    pub fn handle_event(&mut self, event: &Event) -> Option<Control> {
+    pub fn handle_event(&mut self, event: &Event) -> Option<TemplateInst> {
         match &mut self.state {
             State::Template(list) => {
                 if let Some(offset) = list.handle_event(event) {
@@ -65,7 +59,7 @@ impl Add {
                         Template::Normal | Template::Full => false,
                     };
                     if no_args {
-                        return Some(Control::Add {
+                        return Some(TemplateInst {
                             template,
                             args: vec![],
                         });
@@ -73,27 +67,17 @@ impl Add {
                     self.state = State::Parameters {
                         template,
                         name,
-                        input: Input::default(),
+                        input: TextInput::default(),
                     };
                 }
                 None
             }
             State::Parameters {
                 input, template, ..
-            } => {
-                if let Event::Key(key) = event
-                    && event.is_key_press()
-                    && key.code == KeyCode::Enter
-                    && !input.value().is_empty()
-                {
-                    return Some(Control::Add {
-                        template: *template,
-                        args: vec![input.value_and_reset()],
-                    });
-                }
-                input.handle_event(event);
-                None
-            }
+            } => input.handle_event(event).map(|arg| TemplateInst {
+                template: *template,
+                args: vec![arg],
+            }),
         }
     }
 
@@ -102,38 +86,16 @@ impl Add {
     }
 
     pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
-        let height = match &self.state {
-            State::Template(select) => select.height(),
-            State::Parameters { .. } => 1,
-        } + 2;
-        let area = popup_rect(area, height);
-        Clear.render(area, frame.buffer_mut());
-        let title = match &self.state {
-            State::Template(..) => Line::from(Span::from("Select template")),
-            State::Parameters { name, .. } => Line::from(Span::from(format!(
-                "Enter parameters for template {name:?}"
-            ))),
+        let (height, title) = match &self.state {
+            State::Template(select) => (select.height(), "Select template".to_owned()),
+            State::Parameters { name, .. } => {
+                (1, format!("Enter parameters for template {name:?}"))
+            }
         };
-        let block = Block::bordered()
-            .title_top(Span::default())
-            .title_top(title)
-            .border_set(BORDERS)
-            .border_style(BORDER);
-        (&block).render(area, frame.buffer_mut());
-        let area = block.inner(area);
+        let area = popup(area, height, title, frame);
         match &mut self.state {
-            State::Template(list) => {
-                list.render(area, frame.buffer_mut());
-            }
-            State::Parameters { input, .. } => {
-                Line::from(input.value()).render(area, frame.buffer_mut());
-                let scroll = input.visual_scroll(area.width as usize);
-
-                // Ratatui hides the cursor unless it's explicitly set. Position the  cursor past the
-                // end of the input text and one line down from the border to the input line
-                let x = input.visual_cursor().max(scroll) - scroll;
-                frame.set_cursor_position((area.x + u16::try_from(x).unwrap(), area.y));
-            }
+            State::Template(list) => list.render(area, frame),
+            State::Parameters { input, .. } => input.render(area, frame),
         }
     }
 }

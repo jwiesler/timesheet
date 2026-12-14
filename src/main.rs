@@ -6,17 +6,14 @@
 
 use std::borrow::Cow;
 use std::fs::OpenOptions;
-use std::io::{BufReader, BufWriter, Write, stdout};
+use std::io::{BufWriter, Write, stdout};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 
+use anyhow::Context;
 use chrono::Datelike;
 use clap::{Parser, Subcommand, ValueEnum};
-use fs_err::File;
-use thiserror::Error;
-use times::convert::Month;
 use times::generate::Template;
-use times::parse::{from_stem, parse};
+use times::load::date_from_path;
 
 use crate::term::run_term;
 
@@ -84,44 +81,24 @@ struct Cli {
     commands: Option<Command>,
 }
 
-#[derive(Error, Debug)]
-enum Error {
-    #[error("Failed to read input file: {0}")]
-    InputFile(std::io::Error),
-    #[error("Failed to parse input: {0}")]
-    Parse(#[from] times::parse::Error),
-    #[error("Invalid times: {0}")]
-    Validate(#[from] times::convert::Error),
-    #[error("Error running template: {0}")]
-    Template(#[from] times::generate::Error),
-}
-
-fn run(cli: &Command, path: &Path) -> Result<(), Error> {
-    let stem = path
-        .file_stem()
-        .expect("need a file with a name")
-        .to_str()
-        .unwrap();
-    let date = from_stem(stem).unwrap_or_else(|| {
-        panic!("failed to parse month from input file stem {stem:?}, expected format YYYY-MM")
-    });
-    let file = File::open(path).map_err(Error::InputFile)?;
-    let days = parse(&mut BufReader::new(file), date)?;
-    let days = days
-        .into_iter()
-        .map(times::convert::Day::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    let month = Month::new(days);
+fn run(cli: &Command, path: &Path) -> anyhow::Result<()> {
+    let date = date_from_path(path).with_context(|| {
+        format!(
+            "Failed to parse month from input file {}, expected format YYYY-MM.tsh",
+            path.display()
+        )
+    })?;
+    let month = times::load(date, path)?;
 
     match cli {
         Command::Check { .. } => {}
         Command::Report { .. } => {
             let output = times::report::Output(&month);
-            write!(&mut stdout(), "{output}").expect("format output");
+            write!(&mut stdout(), "{output}")?;
         }
         Command::Output { .. } => {
             let output = times::format::Output(&month.days);
-            write!(&mut stdout(), "{output}").expect("format output");
+            write!(&mut stdout(), "{output}")?;
         }
         Command::Add {
             template,
@@ -134,18 +111,21 @@ fn run(cli: &Command, path: &Path) -> Result<(), Error> {
                 .last()
                 .map_or(date, |d| d.date.value)
                 .following_weekday_in_month()
-                .expect("no more working days in this month");
+                .context("No more working days in this month")?;
             let template_args = template_args.iter().map(String::as_str).collect::<Vec<_>>();
-            let rendered = template.execute(date, &template_args)?;
+            let rendered = template
+                .execute(date, &template_args)
+                .with_context(|| format!("Failed to run template {template:?}"))?;
             println!("{}", indent(&rendered));
-            append_to_file(path, &rendered).map_err(Error::InputFile)?;
+            append_to_file(path, &rendered)
+                .with_context(|| format!("Failed to append to {}", path.display()))?;
         }
         Command::Terminal { .. } => unreachable!(),
     }
     Ok(())
 }
 
-fn main() -> ExitCode {
+fn main() -> anyhow::Result<()> {
     let command = Cli::parse().commands.unwrap_or(Command::Terminal {
         args: Args { file: None },
     });
@@ -170,17 +150,9 @@ fn main() -> ExitCode {
     );
     let path = path.as_ref();
     if let Command::Terminal { .. } = command {
-        if let Err(e) = run_term(path) {
-            eprintln!("{e:?}");
-        }
-        return ExitCode::SUCCESS;
-    }
-    match run(&command, path) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("{e}");
-            ExitCode::FAILURE
-        }
+        run_term(path)
+    } else {
+        run(&command, path)
     }
 }
 

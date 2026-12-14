@@ -1,4 +1,4 @@
-use std::fmt::{from_fn, Formatter, Write};
+use std::fmt::{Formatter, Write, from_fn};
 
 use thiserror::Error;
 

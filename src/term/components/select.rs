@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use ratatui::buffer::Buffer;
+use ratatui::Frame;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -38,7 +38,8 @@ impl ListSelect {
         ListSelect { state, codes, list }
     }
 
-    pub fn render(&mut self, area: Rect, buf: &mut Buffer) {
+    pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
+        let buf = frame.buffer_mut();
         (&self.list).render(area, buf, &mut self.state);
         let scroll_elements = self.list.len().saturating_sub(usize::from(area.height));
         let offset = self.state.offset();

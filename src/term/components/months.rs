@@ -1,14 +1,12 @@
-use ratatui::buffer::Buffer;
+use ratatui::Frame;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::layout::Rect;
 use ratatui::prelude::{Line, Span};
-use ratatui::widgets::{Block, Clear, Widget};
 use times::Date;
 
 use crate::term::components::input::SimpleInput;
-use crate::term::components::popup_rect;
 use crate::term::components::select::ListSelect;
-use crate::term::style::{BORDER, BORDERS};
+use crate::term::components::{month_label, popup};
 
 pub struct Months {
     list: Box<ListSelect>,
@@ -17,16 +15,13 @@ pub struct Months {
     unfiltered: Vec<String>,
 }
 
-pub enum Control {
-    Month(usize),
+pub struct MonthSelected {
+    pub index: usize,
 }
 
 impl Months {
     pub fn new(months: impl IntoIterator<Item = Date>, current: usize) -> Months {
-        let all_months: Vec<_> = months
-            .into_iter()
-            .map(|date| format!("{:0>2}-{}", date.month(), date.year()))
-            .collect();
+        let all_months: Vec<_> = months.into_iter().map(month_label).collect();
         Self {
             list: Box::new(Self::build_list(all_months.iter().cloned(), Some(current))),
             options: (0..all_months.len()).collect(),
@@ -42,10 +37,7 @@ impl Months {
         )
     }
 
-    pub fn render(&mut self, area: Rect, buf: &mut Buffer) {
-        let height = self.list.height().min(12) + 2;
-        let area = popup_rect(area, height);
-        Clear.render(area, buf);
+    pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
         let input = self.input.value();
         let months = Span::from("Months");
         let title = if input.is_empty() {
@@ -58,17 +50,11 @@ impl Months {
                 Span::from("_"),
             ])
         };
-        let block = Block::bordered()
-            .title_top(Span::default())
-            .title_top(title)
-            .border_set(BORDERS)
-            .border_style(BORDER);
-        let inner = block.inner(area);
-        block.render(area, buf);
-        self.list.render(inner, buf);
+        let inner = popup(area, self.list.height().min(12), title, frame);
+        self.list.render(inner, frame);
     }
 
-    pub fn handle_event(&mut self, e: &Event) -> Option<Control> {
+    pub fn handle_event(&mut self, e: &Event) -> Option<MonthSelected> {
         if self.input.handle_event(e) {
             let mut current = self
                 .list
@@ -92,9 +78,9 @@ impl Months {
             }
             self.list = Self::build_list(new_values, current).into();
         }
-        self.list
-            .handle_event(e)
-            .map(|i| Control::Month(self.options[i]))
+        self.list.handle_event(e).map(|i| MonthSelected {
+            index: self.options[i],
+        })
     }
 
     pub fn controls() -> &'static [(&'static str, KeyCode)] {

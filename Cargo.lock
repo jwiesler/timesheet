@@ -1680,7 +1680,6 @@ dependencies = [
  "editor-command",
  "fs-err",
  "ratatui",
- "thiserror 2.0.21",
  "times",
  "tui-input",
 ]

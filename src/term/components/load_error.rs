@@ -1,53 +1,34 @@
-use std::error::Error as _;
-use std::path::PathBuf;
-use std::rc::Rc;
-
-use ratatui::buffer::Buffer;
+use ratatui::Frame;
 use ratatui::crossterm::event::{Event, KeyCode, MouseEventKind};
 use ratatui::layout::{Constraint, Rect};
 use ratatui::prelude::{Line, Span, Widget};
-use ratatui::style::{Color, Style};
 use ratatui::text::Text;
 use ratatui::widgets::{Block, Clear, Padding, Paragraph, Wrap};
-use times::Date;
 
 use crate::term::app::Control;
-use crate::term::model;
-use crate::term::style::{BORDER, BORDERS};
+use crate::term::style::{BORDER, BORDERS, ERROR};
 
 /// Error dialog shown in place of a month whose timesheet failed to load.
 pub struct LoadError {
-    date: Date,
-    path: Rc<PathBuf>,
     message: String,
     line: Option<usize>,
     scroll: u16,
 }
 
 impl LoadError {
-    pub fn new(date: Date, path: Rc<PathBuf>, error: &model::Error) -> Self {
-        let mut message = error.to_string();
-        let mut source = error.source();
-        while let Some(err) = source {
-            message.push('\n');
-            message.push_str(&err.to_string());
-            source = err.source();
-        }
+    pub fn new(error: times::load::Error) -> Self {
+        let line = error.line();
+        // Error followed by its causes, one per line
+        let message = anyhow::Error::from(error)
+            .chain()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
         Self {
-            date,
-            path,
             message,
-            line: error.line(),
+            line,
             scroll: 0,
         }
-    }
-
-    pub fn date(&self) -> Date {
-        self.date
-    }
-
-    pub fn path(&self) -> &Rc<PathBuf> {
-        &self.path
     }
 
     /// Line of the first error, or the start of the file if unknown.
@@ -59,11 +40,16 @@ impl LoadError {
         &[("edit", KeyCode::Char('e')), ("reload", KeyCode::Char('r'))]
     }
 
-    pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Line<'static> {
-        let error_style = Style::new().fg(Color::Red);
+    #[expect(clippy::unused_self, reason = "uniform component interface")]
+    pub fn title(&self) -> Line<'static> {
+        Line::from(Span::from("-> invalid ").style(ERROR))
+    }
+
+    pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
+        let buf = frame.buffer_mut();
         let mut text = Text::default();
         for line in self.message.lines() {
-            text.push_line(Line::from(line.to_owned()).style(error_style));
+            text.push_line(Line::from(line.to_owned()).style(ERROR));
         }
 
         // Size the dialog to its content: at most 80 columns, at least wide enough for the
@@ -102,16 +88,6 @@ impl LoadError {
             .wrap(Wrap { trim: false })
             .scroll((self.scroll, 0))
             .render(text_area, buf);
-
-        Line::from(vec![
-            Span::from(format!(
-                " Monat {:0>2}-{} ",
-                self.date.month(),
-                self.date.year()
-            ))
-            .style(Style::new().fg(Color::White)),
-            Span::from("-> invalid ").style(error_style),
-        ])
     }
 
     pub fn handle_event(&mut self, e: &Event) -> Option<Control> {

@@ -1,4 +1,4 @@
-use ratatui::buffer::Buffer;
+use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Alignment, Constraint, Flex, Layout, Rect};
 use ratatui::prelude::{Text, Widget};
@@ -29,7 +29,8 @@ impl Alert {
         area
     }
 
-    pub fn draw(&self, area: Rect, buf: &mut Buffer) {
+    pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
+        let buf = frame.buffer_mut();
         let block = Block::bordered()
             .title(" Error ")
             .title_alignment(Alignment::Center)

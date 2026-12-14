@@ -1,21 +1,18 @@
 use std::collections::HashMap;
 use std::ops::Not;
-use std::path::PathBuf;
-use std::rc::Rc;
 
-use ratatui::buffer::Buffer;
+use ratatui::Frame;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::layout::Rect;
 use ratatui::prelude::Line;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::Span;
 use ratatui::widgets::{List, ListItem, ListState, StatefulWidget};
 use times::Date;
-use times::convert::Day;
+use times::convert::{self, Day};
 
-use crate::term::app::{Control, output_time_delta};
-use crate::term::components::handle_scroll;
-use crate::term::model::Model;
+use crate::term::app::Control;
+use crate::term::components::{handle_scroll, time_delta};
 use crate::term::style::{DATE, HIGHLIGHT, PROJECT, TIME};
 
 const DEFAULT_EXPANSION_STATE: bool = true;
@@ -23,14 +20,13 @@ const DEFAULT_EXPANSION_STATE: bool = true;
 pub struct Month {
     state: ListState,
     expanded: Vec<bool>,
-    model: Model,
+    model: convert::Month,
 }
 
 impl Month {
-    pub fn new(model: Model) -> Self {
-        let state =
-            ListState::default().with_selected(model.month().days.is_empty().not().then_some(0));
-        let days = model.month().days.len();
+    pub fn new(model: convert::Month) -> Self {
+        let state = ListState::default().with_selected(model.days.is_empty().not().then_some(0));
+        let days = model.days.len();
         let mut r = Self {
             state,
             expanded: vec![DEFAULT_EXPANSION_STATE; days],
@@ -40,10 +36,10 @@ impl Month {
         r
     }
 
-    pub(crate) fn reload(&mut self, model: Model) {
+    pub(crate) fn reload(&mut self, data: convert::Month) {
         let selected = self.state.selected().unwrap_or_default();
         let Some((day, start)) = self.day_index_from_index(selected) else {
-            self.model = model;
+            self.model = data;
             self.expanded
                 .resize(self.days().len(), DEFAULT_EXPANSION_STATE);
             self.state.select(Some(0));
@@ -57,11 +53,11 @@ impl Month {
             .zip(self.expanded.iter())
             .map(|(day, expanded)| (day.date.value, *expanded))
             .collect::<HashMap<_, _>>();
-        self.model = model;
+        self.model = data;
         self.expanded
             .resize(self.days().len(), DEFAULT_EXPANSION_STATE);
         let mut list_offset = 0;
-        for (day_index, day) in self.model.month().days.iter().enumerate() {
+        for (day_index, day) in self.model.days.iter().enumerate() {
             if self.state.selected().is_none() && day.date.value >= selected_date {
                 let offset = offset.min(day.entries.len() + 1);
                 self.state.select(Some(list_offset + offset));
@@ -71,10 +67,6 @@ impl Month {
             }
             list_offset += len_of_entry(day, self.expanded[day_index]);
         }
-    }
-
-    pub(crate) fn path(&self) -> &Rc<PathBuf> {
-        self.model.path()
     }
 
     pub(crate) fn line(&self) -> u32 {
@@ -92,12 +84,8 @@ impl Month {
         .unwrap()
     }
 
-    pub(crate) fn date(&self) -> Date {
-        self.model.date()
-    }
-
     pub(crate) fn days(&self) -> &[Day] {
-        &self.model.month().days
+        &self.model.days
     }
 
     pub(crate) fn controls() -> &'static [(&'static str, KeyCode)] {
@@ -120,7 +108,7 @@ impl Month {
             Span::from(day.times.billable_time().into_duration().to_string()),
         ];
         if day.times.billable_time() != expected {
-            let delta = output_time_delta(day.times.billable_time(), expected);
+            let delta = time_delta(day.times.billable_time(), expected);
             text.extend([Span::from(" ("), delta, Span::from(")")]);
         }
         let mut lines = vec![ListItem::new(Line::from(text))];
@@ -170,16 +158,15 @@ impl Month {
     }
 
     pub fn select_today(&mut self) {
-        if self.model.month().days.is_empty() {
+        if self.model.days.is_empty() {
             return;
         }
         let today = Date::today();
-        if self.model.month().days[0].date.value.month() != today.month() {
+        if self.model.days[0].date.value.month() != today.month() {
             return;
         }
         let day = self
             .model
-            .month()
             .days
             .binary_search_by_key(&today, |d| d.date.value)
             .unwrap_or_else(|e| e);
@@ -212,38 +199,27 @@ fn len_of_entry(day: &Day, expanded: bool) -> usize {
 }
 
 impl Month {
-    pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Line<'_> {
-        let rows = self
-            .model
-            .month()
-            .days
-            .iter()
-            .enumerate()
-            .flat_map(|(i, day)| {
-                let expanded = self.expanded[i];
-                Self::render_day(day, expanded)
-            });
-        let billable_time = self.model.month().times.billable_time();
-        let title = Line::from(vec![
-            Span::from(format!(
-                " Monat {:0>2}-{} ",
-                self.date().month(),
-                self.date().year()
-            ))
-            .style(Style::new().fg(Color::White)),
+    pub fn title(&self) -> Line<'static> {
+        let billable_time = self.model.times.billable_time();
+        Line::from(vec![
             Span::from(format!("-> {} (", billable_time.into_duration())).style(Style::reset()),
-            output_time_delta(billable_time, self.model.month().expected_min_work),
+            time_delta(billable_time, self.model.expected_min_work),
             Span::from(") ").style(Style::reset()),
-        ]);
+        ])
+    }
 
+    pub fn render(&mut self, area: Rect, frame: &mut Frame<'_>) {
+        let rows = self.model.days.iter().enumerate().flat_map(|(i, day)| {
+            let expanded = self.expanded[i];
+            Self::render_day(day, expanded)
+        });
         let list_height = area.height;
         let list = List::new(rows).highlight_style(HIGHLIGHT);
         *self.state.offset_mut() = self
             .state
             .offset()
             .min(list.len().saturating_sub(usize::from(list_height)));
-        list.render(area, buf, &mut self.state);
-        title
+        list.render(area, frame.buffer_mut(), &mut self.state);
     }
 
     pub fn handle_event(&mut self, e: &Event) -> Option<Control> {

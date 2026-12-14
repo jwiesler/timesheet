@@ -2,13 +2,12 @@ mod app;
 mod components;
 mod data;
 mod editor;
-mod model;
 mod style;
 
 use std::io;
 use std::path::Path;
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use app::{App, View};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture};
@@ -51,7 +50,7 @@ pub fn run_term(path: &Path) -> anyhow::Result<()> {
             .iter()
             .find(|(_, p)| p.as_path() == path)
             .or(state.months.last())
-            .with_context(|| anyhow!("No timesheets were found under {}", dir.display()))?
+            .with_context(|| format!("No timesheets were found under {}", dir.display()))?
             .clone();
         View::load(date, path)
     };

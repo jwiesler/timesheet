@@ -77,8 +77,8 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::parse::parse;
     use crate::Date;
+    use crate::parse::parse;
 
     #[test]
     fn test_format() {

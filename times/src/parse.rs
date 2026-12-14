@@ -45,6 +45,18 @@ pub enum Error {
     ExpectedDay(usize),
 }
 
+impl Error {
+    /// Line of the first error in the timesheet, if known.
+    #[must_use]
+    pub fn line(&self) -> Option<usize> {
+        match self {
+            Error::Io(_) => None,
+            Error::Many(errors) => errors.0.iter().map(|e| e.line).min(),
+            Error::ExpectedDay(line) => Some(*line),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct EntryErrors(pub Vec<Positioned<EntryError>>);
 
@@ -224,7 +236,7 @@ pub fn from_stem(stem: &str) -> Option<Date> {
 mod test {
     use chrono::NaiveDate;
 
-    use crate::parse::{parse_date, DateError, EntryError, TimeError};
+    use crate::parse::{DateError, EntryError, TimeError, parse_date};
     use crate::{Date, Entry, Time, Topic};
 
     #[test]

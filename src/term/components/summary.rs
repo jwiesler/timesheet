@@ -1,15 +1,13 @@
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Alignment, Constraint, Rect};
-use ratatui::prelude::{Line, Span};
+use ratatui::prelude::Span;
 use ratatui::text::Text;
-use ratatui::widgets::{Block, Cell, Clear, Row, Table, Widget};
+use ratatui::widgets::{Cell, Row, Table, Widget};
 use times::convert::AccumulatedTime;
 use times::{Date, Minutes};
 
-use crate::term::app::output_time_delta;
-use crate::term::components::popup_rect;
-use crate::term::style::{BORDER, BORDERS};
+use crate::term::components::{popup, time_delta};
 
 pub struct Summary {
     date: Date,
@@ -51,19 +49,11 @@ impl Summary {
             ),
             (
                 "Difference",
-                output_time_delta(self.time.billable_time(), self.expected_min_work),
+                time_delta(self.time.billable_time(), self.expected_min_work),
             ),
         ];
-        let height = stats.len() + 2;
-        let area = popup_rect(area, height.try_into().unwrap());
-        Clear.render(area, frame.buffer_mut());
-        let title = Line::from(Span::from(format!("Summary of year {}", self.date.year())));
-        let block = Block::bordered()
-            .title_top(Span::default())
-            .title_top(title)
-            .border_set(BORDERS)
-            .border_style(BORDER);
-        (&block).render(area, frame.buffer_mut());
+        let title = format!("Summary of year {}", self.date.year());
+        let area = popup(area, stats.len().try_into().unwrap(), title, frame);
         let table = Table::new(
             stats.into_iter().map(|(name, time)| {
                 Row::new([
@@ -78,7 +68,6 @@ impl Summary {
                 Constraint::Fill(1),
             ],
         );
-        let area = block.inner(area);
         table.render(area, frame.buffer_mut());
     }
 }
